@@ -2,11 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
   <title>For Her ✨</title>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&family=Playfair+Display:ital,wght@0,300;0,400;1,300;1,400&family=DM+Serif+Display:ital@0;1&family=Great+Vibes&family=Raleway:wght@300;400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet"/>
   <style>
-    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color: transparent; }
+    body { user-select: none; -webkit-user-select: none; touch-action: pan-y; }
+    img { pointer-events: none; } /* Prevents Save Image popup */
 
     /* ── BACKGROUND THEMES ──
        Swap the class on <body> to change background:
@@ -249,6 +251,7 @@
       color:var(--pink); background:rgba(212,160,176,0.07);
       cursor:pointer; transition:all 0.3s; backdrop-filter:blur(8px);
       position:relative; overflow:visible;
+      -webkit-touch-callout: none; /* Prevents mobile long-press context menu */
     }
     .heart-btn:hover { background:rgba(212,160,176,0.18); transform:scale(1.04); box-shadow:0 0 35px rgba(212,160,176,0.3); }
 
@@ -261,6 +264,25 @@
       position:fixed; pointer-events:none; z-index:9999; font-size:22px;
       animation:burstHeart 1.2s ease-out forwards;
     }
+
+    /* ── MAGIC DUST ── */
+    .magic-dust {
+      position:fixed; pointer-events:none; z-index:9998;
+      width:4px; height:4px; border-radius:50%; background:var(--gold);
+      box-shadow:0 0 12px var(--gold);
+      animation: dustFade 1s cubic-bezier(0.1, 0.8, 0.3, 1) forwards;
+    }
+    @keyframes dustFade {
+      0% { opacity:0.8; transform:scale(1) translate(0,0); }
+      100% { opacity:0; transform:scale(0) translate(var(--dx), var(--dy)); }
+    }
+    /* ── SECRET FINALE TEXT ── */
+    #secretMessage {
+      font-size: 24px; font-style: italic; color: var(--gold);
+      opacity: 0; transition: opacity 3s ease; margin-top: 30px;
+      text-shadow: 0 0 20px rgba(200,169,106,0.6); display:none;
+    }
+    #secretMessage.revealed { opacity: 1; display:block; animation: fadeUp 2s forwards; }
 
     /* ── SCROLL REVEAL ANIMATIONS ──
        Options (set data-anim on .reveal elements or body):
@@ -498,7 +520,8 @@
     <br/><br/>
     — the one nd only DT
   </p>
-  <button class="heart-btn reveal" id="heartBtn">💗 &nbsp; This is for you</button>
+  <button class="heart-btn reveal" id="heartBtn">💗 &nbsp; Hold your finger here</button>
+  <p id="secretMessage">Because my entire universe revolves around you.</p>
 </section>
 
 
@@ -515,11 +538,17 @@
       r:Math.random()*1.4+0.3, a:Math.random(), s:Math.random()*0.004+0.002
     }));
   }
+  let scrollY = 0;
+  window.addEventListener('scroll', () => { scrollY = window.scrollY; });
   function draw(){
     ctx.clearRect(0,0,W,H);
     stars.forEach(s=>{
       s.a+=s.s;
-      ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2);
+      // Parallax effect: stars move up based on scrollY and their speed
+      let py = (s.y - scrollY * (s.s * 150)); 
+      // Wrap around screen
+      py = ((py % H) + H) % H; 
+      ctx.beginPath(); ctx.arc(s.x,py,s.r,0,Math.PI*2);
       ctx.fillStyle=`rgba(255,245,255,${0.25+Math.abs(Math.sin(s.a))*0.65})`;
       ctx.fill();
     });
@@ -529,9 +558,50 @@
   resize(); init(); draw();
 })();
 
-/* ── CURSOR GLOW ── */
+/* ── FLUID MAGIC DUST & CURSOR GLOW ── */
 const glow = document.getElementById('cursor-glow');
 document.addEventListener('mousemove', e=>{ glow.style.left=e.clientX+'px'; glow.style.top=e.clientY+'px'; });
+
+document.addEventListener('mousemove', spawnDust);
+document.addEventListener('touchmove', e => spawnDust(e.touches[0]));
+let lastDust = 0;
+function spawnDust(e) {
+  if (Date.now() - lastDust < 45) return; // limit spawn rate
+  lastDust = Date.now();
+  const p = document.createElement('div');
+  p.className = 'magic-dust';
+  p.style.left = e.clientX + 'px';
+  p.style.top = e.clientY + 'px';
+  p.style.setProperty('--dx', (Math.random()*60-30)+'px');
+  p.style.setProperty('--dy', (Math.random()*60-30)+'px');
+  document.body.appendChild(p);
+  setTimeout(()=>p.remove(), 1000);
+}
+
+/* ── GYROSCOPIC TILT FOR POLAROIDS ── */
+document.querySelectorAll('.polaroid').forEach(el => {
+  el.addEventListener('mousemove', e => {
+    const rect = el.getBoundingClientRect();
+    const x = e.clientX - rect.left; const y = e.clientY - rect.top;
+    const xc = rect.width/2; const yc = rect.height/2;
+    const dx = x - xc; const dy = y - yc;
+    // Apply 3D rotation based on cursor position relative to the center
+    el.style.transform = `perspective(1000px) rotateY(${dx/15}deg) rotateX(${-dy/15}deg) translateY(-10px) scale(1.05)`;
+  });
+  el.addEventListener('mouseleave', () => {
+    el.style.transform = `translateY(0) scale(1)`; // reset
+  });
+});
+
+/* Mobile Gyroscope Tracking */
+window.addEventListener('deviceorientation', e => {
+  let beta = e.beta; let gamma = e.gamma;
+  if(beta > 60) beta = 60; if(beta < -60) beta = -60;
+  if(gamma > 45) gamma = 45; if(gamma < -45) gamma = -45;
+  document.querySelectorAll('.polaroid').forEach(el => {
+     el.style.transform = `perspective(1000px) rotateY(${gamma/1.5}deg) rotateX(${-(beta-45)/1.5}deg) translateY(-4px)`;
+  });
+});
 
 /* ── TULIP PETALS ── */
 (function(){
@@ -574,11 +644,14 @@ btnNo.addEventListener('click', function(){
 });
 
 btnYes.addEventListener('click', function(){
-  /* unlock scroll */
   document.documentElement.classList.remove('locked');
-  /* start local music */
   bgMusic.play().catch(e => console.log('Audio play failed:', e));
-  /* smooth scroll to chapter 1 */
+  
+  /* Request Gyroscope Permission (iOS 13+) */
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    DeviceOrientationEvent.requestPermission().catch(console.error);
+  }
+
   setTimeout(()=>document.getElementById('chapter1').scrollIntoView({behavior:'smooth'}), 100);
 });
 
@@ -609,8 +682,25 @@ const reasons = [
 ];
 const lineMap = { 0:['cl-01','cl-50'], 1:['cl-01','cl-12','cl-14'], 2:['cl-12','cl-23'],
                    3:['cl-23','cl-34'], 4:['cl-34','cl-14'], 5:['cl-45','cl-50'] };
+/* ── AUDIO CHIME SYNTH ── */
+function playChime(pitch) {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine'; osc.frequency.setValueAtTime(pitch, ctx.currentTime);
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.1, ctx.currentTime + 0.1);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 1.5);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(); osc.stop(ctx.currentTime + 1.5);
+  } catch(e){}
+}
+
 document.querySelectorAll('.star-dot').forEach(star=>{
   star.addEventListener('click', function(){
+    if(navigator.vibrate) navigator.vibrate(30);
+    playChime(600 + Math.random()*400);
     const i = +this.dataset.i;
     /* glow star */
     document.querySelectorAll('.star-dot').forEach(s=>s.classList.remove('lit'));
@@ -628,28 +718,62 @@ document.querySelectorAll('.star-dot').forEach(star=>{
   });
 });
 
-/* ── HEART BURST (fixed) ── */
-document.getElementById('heartBtn').addEventListener('click', function(e){
-  const rect = this.getBoundingClientRect();
+/* ── LONG-PRESS SECRETS & BURST ── */
+const hb = document.getElementById('heartBtn');
+let holdTimer;
+let isRevealed = false;
+
+function triggerBurst() {
+  if(navigator.vibrate) navigator.vibrate([30, 50, 30, 100, 50]);
+  playChime(400); setTimeout(()=>playChime(600), 150); setTimeout(()=>playChime(800), 300);
+  
+  hb.textContent = "😘 my lovely home girl";
+  hb.style.pointerEvents = "none";
+  hb.style.background = 'rgba(212,160,176,0.3)';
+  
+  document.getElementById('secretMessage').classList.add('revealed');
+  
+  const rect = hb.getBoundingClientRect();
   const cx = rect.left + rect.width/2;
   const cy = rect.top  + rect.height/2;
   const emojis = ['💗','💖','✨','🌷','💕','🌸','⭐'];
-  for(let i=0;i<24;i++){
+  for(let i=0;i<45;i++){
     const p = document.createElement('div');
     p.className = 'heart-particle';
     p.textContent = emojis[Math.floor(Math.random()*emojis.length)];
-    const angle = (i/24)*360;
-    const dist  = Math.random()*160+70;
+    const angle = (i/45)*360;
+    const dist  = Math.random()*250+70;
     p.style.left = cx+'px';
     p.style.top  = cy+'px';
     p.style.setProperty('--tx', Math.cos(angle*Math.PI/180)*dist+'px');
     p.style.setProperty('--ty', Math.sin(angle*Math.PI/180)*dist+'px');
     p.style.setProperty('--tr', (Math.random()*180-90)+'deg');
     p.style.animationDelay = (Math.random()*0.15)+'s';
+    p.style.animationDuration = '1.8s';
     document.body.appendChild(p);
-    setTimeout(()=>p.remove(), 1400);
+    setTimeout(()=>p.remove(), 2000);
   }
-});
+}
+
+function startHold(e){
+  if(isRevealed) return;
+  e.preventDefault();
+  hb.style.transform = 'scale(0.9)'; hb.style.background = 'rgba(212,160,176,0.4)';
+  if(navigator.vibrate) navigator.vibrate(20);
+  holdTimer = setTimeout(()=>{ isRevealed=true; triggerBurst(); }, 2000); // 2 second hold
+}
+
+function endHold(){
+  if(isRevealed) return;
+  clearTimeout(holdTimer);
+  hb.style.transform = 'scale(1)'; hb.style.background = 'rgba(212,160,176,0.07)';
+}
+
+hb.addEventListener('touchstart', startHold, {passive:false});
+hb.addEventListener('mousedown', startHold);
+hb.addEventListener('touchend', endHold);
+hb.addEventListener('mouseup', endHold);
+hb.addEventListener('mouseleave', endHold);
 </script>
 </body>
 </html>
